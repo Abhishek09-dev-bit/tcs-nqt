@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TCS NQT Preparation Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        :root {
+            --bg-primary: #0f172a; --bg-secondary: #1e293b;
+            --text-primary: #f1f5f9; --text-secondary: #94a3b8;
+            --border-color: #334155; --accent-color: #4f46e5;
+        }
+        html:not(.dark) {
+            --bg-primary: #f1f5f9; --bg-secondary: #ffffff;
+            --text-primary: #0f172a; --text-secondary: #475569;
+            --border-color: #e2e8f0; --accent-color: #4f46e5;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-secondary);
+            min-height: 100vh;
+        }
+        .screen { display: none; }
+        .active-screen { display: block; animation: fadeIn 0.5s ease-out forwards; }
+        .progress-bar-bg { background-color: var(--border-color); }
+        .progress-bar-fill { background-color: var(--accent-color); transition: width 0.5s cubic-bezier(0.25, 1, 0.5, 1); }
+        .card { 
+            background-color: var(--bg-secondary); border: 1px solid var(--border-color);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .card:hover { transform: translateY(-5px); box-shadow: 0 8px 25px rgba(0,0,0,0.1); }
+        html.dark .card:hover { box-shadow: 0 8px 25px rgba(0,0,0,0.2); }
+        .topic-completed { border-color: var(--accent-color); box-shadow: 0 0 15px rgba(79, 70, 229, 0.6); }
+        .btn-primary { background-color: var(--accent-color); color: white; }
+        .btn-secondary { background-color: var(--border-color); color: var(--text-primary); }
+        .btn-danger { background-color: #be123c; color: white; }
+        
+        .difficulty-tag { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+        .difficulty-Easy { background-color: #16a34a; color: white; }
+        .difficulty-Medium { background-color: #f97316; color: white; }
+        .difficulty-Hard { background-color: #dc2626; color: white; }
+        
+        input[type="checkbox"] {
+            appearance: none; -webkit-appearance: none; height: 24px; width: 24px;
+            background-color: var(--border-color); border-radius: 6px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            outline: none; transition: background-color 0.2s;
+        }
+        input[type="checkbox"]:checked { background-color: var(--accent-color); }
+        input[type="checkbox"]::after { content: '✔'; color: white; font-size: 16px; opacity: 0; transition: opacity 0.2s; }
+        input[type="checkbox"]:checked::after { opacity: 1; }
+        .question-link { color: var(--text-secondary); }
+        .question-link-completed { text-decoration: line-through; color: #64748b; }
+        
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 50;
+            background-color: rgba(15, 23, 42, 0.8); backdrop-filter: blur(4px);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
+        }
+        html:not(.dark) .modal-overlay { background-color: rgba(255, 255, 255, 0.8); }
+        .modal-overlay.visible { opacity: 1; visibility: visible; }
+        .modal-content {
+            background-color: var(--bg-secondary); padding: 2rem; border-radius: 0.5rem;
+            border: 1px solid var(--border-color); width: 90%; max-width: 500px;
+            transform: scale(0.95); transition: transform 0.3s;
+        }
+        .modal-overlay.visible .modal-content { transform: scale(1); }
+        
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            color: white; padding: 12px 24px; border-radius: 8px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 1000; 
+            animation: toastIn 0.3s ease-out forwards; opacity: 0;
+        }
+        .toast-success { background-color: #22c55e; }
+        .toast-achievement { background: linear-gradient(45deg, #fde047, #f97316); }
+        
+        .achievement-badge {
+            opacity: 0.3; filter: grayscale(1);
+            transition: opacity 0.3s, filter 0.3s;
+        }
+        .achievement-badge.unlocked { opacity: 1; filter: grayscale(0); }
+    </style>
+</head>
+<body class="antialiased">
+    <div id="app" class="container mx-auto p-4 md:p-8 max-w-4xl">
+        <header class="flex justify-between items-center mb-8">
+            <h2 class="text-xl font-bold text-indigo-400">TCS NQT Tracker</h2>
+            <div class="flex items-center gap-4">
+                <button id="achievements-btn" title="Achievements" class="btn-secondary p-2 rounded-full hover:bg-amber-500 hover:text-white transition-colors">🏆</button>
+                <div class="flex items-center">
+                    <span class="mr-2 text-slate-400">☀️</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="theme-toggle" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                    </label>
+                    <span class="ml-2 text-slate-500">🌙</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Header -->
+        <div id="main-header" class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-bold text-[--text-primary] mb-4">Dashboard</h1>
+            <div id="initial-content">
+                <p id="motivational-quote" class="text-[--text-secondary] italic mb-8 h-12 flex items-center justify-center"></p>
+                <button id="start-btn" class="btn-primary font-bold py-3 px-8 rounded-lg text-lg shadow-lg hover:bg-indigo-700 transition-transform transform hover:scale-105">
+                    Start Studying
+                </button>
+            </div>
+        </div>
+
+        <!-- Topics Screen -->
+        <div id="topics-screen" class="screen">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 text-center">
+                <div class="card p-4 rounded-lg">
+                    <div class="text-sm text-[--text-secondary]">Overall Progress</div>
+                    <div id="overall-progress-text" class="text-2xl font-bold text-[--text-primary]">0%</div>
+                </div>
+                 <div class="card p-4 rounded-lg">
+                    <div class="text-sm text-[--text-secondary]">Study Streak</div>
+                    <div id="streak-text" class="text-2xl font-bold text-[--text-primary]">🔥 0 Days</div>
+                </div>
+                 <div class="card p-4 rounded-lg flex flex-col justify-center">
+                     <button id="random-question-btn" class="btn-secondary font-semibold py-2 px-4 rounded-lg w-full h-full hover:bg-indigo-500 hover:text-white transition-colors">Feeling Lucky? Pick a Random Question</button>
+                </div>
+            </div>
+            <div class="w-full progress-bar-bg rounded-full h-2.5 mb-8">
+                <div id="overall-progress-bar" class="progress-bar-fill h-2.5 rounded-full" style="width: 0%"></div>
+            </div>
+            <div id="topics-list" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+        </div>
+
+        <!-- Questions Screen -->
+        <div id="questions-screen" class="screen">
+            <div class="flex items-center mb-6">
+                <button id="back-btn" class="btn-secondary p-2 rounded-md mr-4 hover:bg-slate-600 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg></button>
+                <h1 id="questions-topic-title" class="text-3xl font-bold text-[--text-primary]">Topic Questions</h1>
+            </div>
+            <div id="questions-list"></div>
+        </div>
+
+        <footer class="text-center mt-12">
+            <button id="reset-btn" class="text-slate-500 hover:text-red-400 transition-colors text-sm font-semibold">Reset All Progress</button>
+        </footer>
+    </div>
+    
+    <div id="reset-modal" class="modal-overlay">
+        <div class="modal-content text-center">
+            <h2 class="text-xl font-bold text-[--text-primary] mb-4">Are you sure?</h2>
+            <p class="mb-6">This will permanently delete all your progress. This action cannot be undone.</p>
+            <div class="flex justify-center gap-4">
+                <button id="cancel-reset-btn" class="btn-secondary font-semibold py-2 px-6 rounded-lg">Cancel</button>
+                <button id="confirm-reset-btn" class="btn-danger font-semibold py-2 px-6 rounded-lg">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="achievements-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-6">
+                 <h2 class="text-2xl font-bold text-[--text-primary]">Achievements</h2>
+                 <button id="close-achievements-btn" class="font-bold text-2xl text-[--text-secondary]">&times;</button>
+            </div>
+            <div id="achievements-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[60vh] overflow-y-auto"></div>
+        </div>
+    </div>
+    
+    <div id="toast-container"></div>
+
+    <script>
+        // --- State Management & Data ---
+        const appState = { topics: [], progress: {}, streak: 0, lastStudied: null, achievements: {} };
+        const motivationalQuotes = ["The secret of getting ahead is getting started.", "Believe you can and you're halfway there.", "The expert in anything was once a beginner.", "Push yourself, because no one else is going to do it for you.", "Success is the sum of small efforts, repeated day in and day out."];
+        const ALL_ACHIEVEMENTS = {
+            FIRST_STEP: { name: 'First Step', desc: 'Complete your first question.', icon: '👟' },
+            TEN_DONE: { name: 'Getting Started', desc: 'Complete 10 questions.', icon: '🔟' },
+            HALF_CENTURY: { name: 'Half Century', desc: 'Complete 50 questions.', icon: '🎯' },
+            CENTURION: { name: 'Centurion', desc: 'Complete all 100+ questions.', icon: '💯' },
+            EASY_PEASY: { name: 'Easy Peasy', desc: 'Complete all easy questions.', icon: '🍋' },
+            TOPIC_MASTER: { name: 'Topic Master', desc: 'Complete any full topic section.', icon: '📚' },
+            STREAK_3: { name: 'On a Roll!', desc: 'Maintain a 3-day study streak.', icon: '🔥' },
+        };
+        const markdownData = `
+### 📝 Arrays & Strings
+ 1. [Two Sum](https://leetcode.com/problems/two-sum/)
+ 2. [Best Time to Buy and Sell Stock](https://leetcode.com/problems/best-time-to-buy-and-sell-stock/)
+ 3. [Contains Duplicate](https://leetcode.com/problems/contains-duplicate/)
+ 4. [Product of Array Except Self](https://leetcode.com/problems/product-of-array-except-self/)
+ 5. [Maximum Subarray](https://leetcode.com/problems/maximum-subarray/)
+ 6. [Maximum Product Subarray](https://leetcode.com/problems/maximum-product-subarray/)
+ 7. [Find Minimum in Rotated Sorted Array](https://leetcode.com/problems/find-minimum-in-rotated-sorted-array/)
+ 8. [Search in Rotated Sorted Array](https://leetcode.com/problems/search-in-rotated-sorted-array/)
+ 9. [3Sum](https://leetcode.com/problems/3sum/)
+10. [Container With Most Water](https://leetcode.com/problems/container-with-most-water/)
+11. [Merge Sorted Array](https://leetcode.com/problems/merge-sorted-array/)
+12. [Rotate Array](https://leetcode.com/problems/rotate-array/)
+13. [Move Zeroes](https://leetcode.com/problems/move-zeroes/)
+14. [Valid Anagram](https://leetcode.com/problems/valid-anagram/)
+15. [Group Anagrams](https://leetcode.com/problems/group-anagrams/)
+16. [Longest Substring Without Repeating Characters](https://leetcode.com/problems/longest-substring-without-repeating-characters/)
+17. [Longest Repeating Character Replacement](https://leetcode.com/problems/longest-repeating-character-replacement/)
+18. [Valid Palindrome](https://leetcode.com/problems/valid-palindrome/)
+19. [Longest Palindromic Substring](https://leetcode.com/problems/longest-palindromic-substring/)
+20. [Palindromic Substrings](https://leetcode.com/problems/palindromic-substrings/)
+21. [Remove Duplicates from Sorted Array](https://leetcode.com/problems/remove-duplicates-from-sorted-array/)
+22. [Find All Numbers Disappeared in an Array](https://leetcode.com/problems/find-all-numbers-disappeared-in-an-array/)
+23. [Majority Element](https://leetcode.com/problems/majority-element/)
+24. [Find the Duplicate Number](https://leetcode.com/problems/find-the-duplicate-number/)
+25. [Sort Colors](https://leetcode.com/problems/sort-colors/)
+26. [Subarray Sum Equals K](https://leetcode.com/problems/subarray-sum-equals-k/)
+27. [Longest Common Prefix](https://leetcode.com/problems/longest-common-prefix/)
+28. [Implement strStr()](https://leetcode.com/problems/implement-strstr/)
+29. [Reverse String](https://leetcode.com/problems/reverse-string/)
+
+### 🔢 Matrix / 2D Arrays
+30. [Set Matrix Zeroes](https://leetcode.com/problems/set-matrix-zeroes/)
+31. [Spiral Matrix](https://leetcode.com/problems/spiral-matrix/)
+32. [Rotate Image](https://leetcode.com/problems/rotate-image/)
+33. [Search a 2D Matrix](https://leetcode.com/problems/search-a-2d-matrix/)
+34. [Word Search](https://leetcode.com/problems/word-search/)
+
+### 🔗 Linked Lists
+35. [Reverse Linked List](https://leetcode.com/problems/reverse-linked-list/)
+36. [Merge Two Sorted Lists](https://leetcode.com/problems/merge-two-sorted-lists/)
+37. [Linked List Cycle](https://leetcode.com/problems/linked-list-cycle/)
+38. [Remove Nth Node From End of List](https://leetcode.com/problems/remove-nth-node-from-end-of-list/)
+39. [Reorder List](https://leetcode.com/problems/reorder-list/)
+40. [Palindrome Linked List](https://leetcode.com/problems/palindrome-linked-list/)
+41. [Intersection of Two Linked Lists](https://leetcode.com/problems/intersection-of-two-linked-lists/)
+42. [Middle of the Linked List](https://leetcode.com/problems/middle-of-the-linked-list/)
+43. [Add Two Numbers](https://leetcode.com/problems/add-two-numbers/)
+44. [Copy List with Random Pointer](https://leetcode.com/problems/copy-list-with-random-pointer/)
+45. [Merge k Sorted Lists](https://leetcode.com/problems/merge-k-sorted-lists/)
+
+### 📚 Stacks & Queues
+46. [Valid Parentheses](https://leetcode.com/problems/valid-parentheses/)
+47. [Min Stack](https://leetcode.com/problems/min-stack/)
+48. [Implement Queue using Stacks](https://leetcode.com/problems/implement-queue-using-stacks/)
+49. [Implement Stack using Queues](https://leetcode.com/problems/implement-stack-using-queues/)
+50. [Daily Temperatures](https://leetcode.com/problems/daily-temperatures/)
+51. [Evaluate Reverse Polish Notation](https://leetcode.com/problems/evaluate-reverse-polish-notation/)
+52. [Backspace String Compare](https://leetcode.com/problems/backspace-string-compare/)
+53. [Next Greater Element I](https://leetcode.com/problems/next-greater-element-i/)
+
+### 🌳 Trees (Binary Trees & BSTs)
+54. [Maximum Depth of Binary Tree](https://leetcode.com/problems/maximum-depth-of-binary-tree/)
+55. [Invert Binary Tree](https://leetcode.com/problems/invert-binary-tree/)
+56. [Same Tree](https://leetcode.com/problems/same-tree/)
+57. [Subtree of Another Tree](https://leetcode.com/problems/subtree-of-another-tree/)
+58. [Diameter of Binary Tree](https://leetcode.com/problems/diameter-of-binary-tree/)
+59. [Balanced Binary Tree](https://leetcode.com/problems/balanced-binary-tree/)
+60. [Binary Tree Level Order Traversal](https://leetcode.com/problems/binary-tree-level-order-traversal/)
+61. [Lowest Common Ancestor of a Binary Search Tree](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-search-tree/)
+62. [Validate Binary Search Tree](https://leetcode.com/problems/validate-binary-search-tree/)
+63. [Kth Smallest Element in a BST](https://leetcode.com/problems/kth-smallest-element-in-a-bst/)
+64. [Convert Sorted Array to Binary Search Tree](https://leetcode.com/problems/convert-sorted-array-to-binary-search-tree/)
+65. [Symmetric Tree](https://leetcode.com/problems/symmetric-tree/)
+66. [Binary Tree Right Side View](https://leetcode.com/problems/binary-tree-right-side-view/)
+67. [Construct Binary Tree from Preorder and Inorder Traversal](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/)
+68. [Path Sum](https://leetcode.com/problems/path-sum/)
+69. [Binary Tree Maximum Path Sum](https://leetcode.com/problems/binary-tree-maximum-path-sum/)
+
+### 🔁 Recursion & Backtracking
+70. [Subsets](https://leetcode.com/problems/subsets/)
+71. [Combination Sum](https://leetcode.com/problems/combination-sum/)
+72. [Permutations](https://leetcode.com/problems/permutations/)
+73. [Letter Combinations of a Phone Number](https://leetcode.com/problems/letter-combinations-of-a-phone-number/)
+74. [Generate Parentheses](https://leetcode.com/problems/generate-parentheses/)
+75. [N-Queens](https://leetcode.com/problems/n-queens/)
+
+### 堆 Heaps (Priority Queues)
+76. [Top K Frequent Elements](https://leetcode.com/problems/top-k-frequent-elements/)
+77. [Kth Largest Element in an Array](https://leetcode.com/problems/kth-largest-element-in-an-array/)
+78. [Find Median from Data Stream](https://leetcode.com/problems/find-median-from-data-stream/)
+
+### 🌐 Graphs
+79. [Number of Islands](https://leetcode.com/problems/number-of-islands/)
+80. [Clone Graph](https://leetcode.com/problems/clone-graph/)
+81. [Course Schedule](https://leetcode.com/problems/course-schedule/)
+82. [Pacific Atlantic Water Flow](https://leetcode.com/problems/pacific-atlantic-water-flow/)
+83. [Rotting Oranges](https://leetcode.com/problems/rotting-oranges/)
+84. [Flood Fill](https://leetcode.com/problems/flood-fill/)
+85. [Find if Path Exists in Graph](https://leetcode.com/problems/find-if-path-exists-in-graph/)
+
+### 💡 Dynamic Programming
+86. [Climbing Stairs](https://leetcode.com/problems/climbing-stairs/)
+87. [Fibonacci Number](https://leetcode.com/problems/fibonacci-number/)
+88. [House Robber](https://leetcode.com/problems/house-robber/)
+89. [House Robber II](https://leetcode.com/problems/house-robber-ii/)
+90. [Coin Change](https://leetcode.com/problems/coin-change/)
+91. [Longest Increasing Subsequence](https://leetcode.com/problems/long-increasing-subsequence/)
+92. [Longest Common Subsequence](https://leetcode.com/problems/longest-common-subsequence/)
+93. [Word Break](https://leetcode.com/problems/word-break/)
+94. [Combination Sum IV](https://leetcode.com/problems/combination-sum-iv/)
+95. [Unique Paths](https://leetcode.com/problems/unique-paths/)
+96. [Jump Game](https://leetcode.com/problems/jump-game/)
+97. [Decode Ways](https://leetcode.com/problems/decode-ways/)
+
+### 🔀 Bit Manipulation
+ 98. [Sum of Two Integers](https://leetcode.com/problems/sum-of-two-integers/)
+ 99. [Number of 1 Bits](https://leetcode.com/problems/number-of-1-bits/)
+100. [Counting Bits](https://leetcode.com/problems/counting-bits/)
+101. [Missing Number](https://leetcode.com/problems/missing-number/)
+102. [Reverse Bits](https://leetcode.com/problems/reverse-bits/)
+103. [Single Number](https://leetcode.com/problems/single-number/)
+
+### 🌲 Tries
+104. [Implement Trie (Prefix Tree)](https://leetcode.com/problems/implement-trie-prefix-tree/)
+105. [Design Add and Search Words Data Structure](https://leetcode.com/problems/design-add-and-search-words-data-structure/)
+106. [Word Search II](https://leetcode.com/problems/word-search-ii/)
+        `;
+
+        // --- Core Functions ---
+        function parseMarkdown() {
+            const topicBlocks = markdownData.split('###').filter(b => b.trim() !== '');
+            appState.topics = topicBlocks.map(block => {
+                const lines = block.trim().split('\n').filter(l => l.trim() !== '');
+                const topicName = lines.shift().replace(/[^\w\s&/]/g, '').trim();
+                const questions = lines.map(line => {
+                    const match = line.match(/\[(.*?)\]\((.*?)\)/);
+                    return match ? { name: match[1].trim(), url: match[2].trim() } : null;
+                }).filter(Boolean);
+                
+                const total = questions.length;
+                const easyCount = Math.ceil(total * 0.5);
+                const mediumCount = Math.ceil(total * 0.3);
+                questions.forEach((q, i) => {
+                    if (i < easyCount) q.difficulty = 'Easy';
+                    else if (i < easyCount + mediumCount) q.difficulty = 'Medium';
+                    else q.difficulty = 'Hard';
+                });
+                
+                return { name: topicName, questions };
+            }).filter(t => t.questions.length > 0);
+        }
+
+        function loadProgress() {
+            const data = JSON.parse(localStorage.getItem('tcsNqtProgressV2') || '{}');
+            appState.progress = data.progress || {};
+            appState.streak = data.streak || 0;
+            appState.lastStudied = data.lastStudied || null;
+            appState.achievements = data.achievements || {};
+        }
+
+        function saveProgress() {
+            const data = {
+                progress: appState.progress,
+                streak: appState.streak,
+                lastStudied: appState.lastStudied,
+                achievements: appState.achievements
+            };
+            localStorage.setItem('tcsNqtProgressV2', JSON.stringify(data));
+        }
+        
+        function switchScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active-screen'));
+            document.getElementById(screenId).classList.add('active-screen');
+        }
+
+        // --- UI Rendering ---
+        function renderDashboard() {
+            const topicsList = document.getElementById('topics-list');
+            topicsList.innerHTML = '';
+            let totalCompleted = 0, totalQuestions = 0;
+
+            appState.topics.forEach((topic, index) => {
+                const completedCount = topic.questions.filter(q => appState.progress[q.name]).length;
+                totalQuestions += topic.questions.length;
+                totalCompleted += completedCount;
+                const percentage = topic.questions.length > 0 ? Math.round((completedCount / topic.questions.length) * 100) : 0;
+                
+                const topicCard = document.createElement('div');
+                topicCard.className = 'card p-4 rounded-lg cursor-pointer transition-colors';
+                if(percentage === 100) topicCard.classList.add('topic-completed');
+                topicCard.dataset.topicIndex = index;
+                topicCard.innerHTML = `<div class="flex justify-between items-center mb-2"><h3 class="font-bold text-lg text-[--text-primary]">${topic.name}</h3><span class="font-semibold ${percentage === 100 ? 'text-green-400' : 'text-[--text-secondary]'}">${percentage}%</span></div><div class="w-full progress-bar-bg rounded-full h-2"><div class="progress-bar-fill h-2 rounded-full" style="width: ${percentage}%"></div></div><div class="text-xs text-[--text-secondary] mt-2">${completedCount} / ${topic.questions.length} completed</div>`;
+                topicCard.addEventListener('click', () => renderQuestionsScreen(index));
+                topicsList.appendChild(topicCard);
+            });
+            
+            const overallPercentage = totalQuestions > 0 ? Math.round((totalCompleted / totalQuestions) * 100) : 0;
+            document.getElementById('overall-progress-bar').style.width = `${overallPercentage}%`;
+            document.getElementById('overall-progress-text').textContent = `${overallPercentage}%`;
+            document.getElementById('streak-text').innerHTML = `🔥 ${appState.streak} Days`;
+
+            if (overallPercentage === 100 && !appState.confettiShown) {
+                confetti({ particleCount: 150, spread: 90, origin: { y: 0.6 } });
+                appState.confettiShown = true; // Prevent re-firing
+            }
+        }
+
+        function renderQuestionsScreen(topicIndex) {
+            const topic = appState.topics[topicIndex];
+            document.getElementById('questions-topic-title').textContent = topic.name;
+            const questionsList = document.getElementById('questions-list');
+            questionsList.innerHTML = '';
+
+            ['Easy', 'Medium', 'Hard'].forEach(difficulty => {
+                const questionsOfDifficulty = topic.questions.filter(q => q.difficulty === difficulty);
+                if (questionsOfDifficulty.length === 0) return;
+
+                const section = document.createElement('div');
+                section.className = 'mb-8';
+                let questionItems = questionsOfDifficulty.map(q => {
+                    const isChecked = appState.progress[q.name];
+                    return `<div class="card flex items-center justify-between p-4 rounded-lg mb-2"><div class="flex items-center flex-1 min-w-0"><input type="checkbox" data-question-name="${q.name}" ${isChecked ? 'checked' : ''} onchange="toggleQuestionStatus(this, '${q.name}', ${topicIndex})"><a href="${q.url}" target="_blank" rel="noopener noreferrer" class="ml-4 question-link ${isChecked ? 'question-link-completed' : ''} truncate">${q.name}</a></div><span class="difficulty-tag difficulty-${q.difficulty}">${q.difficulty}</span></div>`;
+                }).join('');
+
+                section.innerHTML = `<h2 class="text-xl font-semibold text-[--text-primary] mb-3 border-b border-[--border-color] pb-2">${difficulty}</h2>${questionItems}`;
+                questionsList.appendChild(section);
+            });
+            
+            switchScreen('questions-screen');
+        }
+        
+        // --- Gamification & Actions ---
+        function updateStreak() {
+            if (!appState.lastStudied) return;
+            const today = new Date().setHours(0,0,0,0);
+            const lastDay = new Date(appState.lastStudied).setHours(0,0,0,0);
+            const yesterday = new Date(today).setDate(new Date(today).getDate() - 1);
+
+            if (lastDay === today) return; // Already studied today
+            if (lastDay === yesterday) {
+                // Continued streak
+            } else {
+                appState.streak = 0; // Streak broken
+            }
+            saveProgress();
+        }
+
+        function toggleQuestionStatus(checkbox, questionName, topicIndex) {
+            const isChecked = checkbox.checked;
+            appState.progress[questionName] = isChecked;
+            const link = checkbox.nextElementSibling;
+            link.classList.toggle('question-link-completed', isChecked);
+            
+            // Streak Logic
+            const today = new Date().setHours(0,0,0,0);
+            const lastDay = appState.lastStudied ? new Date(appState.lastStudied).setHours(0,0,0,0) : null;
+            if (today !== lastDay) {
+                const yesterday = new Date(today).setDate(new Date(today).getDate() - 1);
+                appState.streak = (lastDay === yesterday) ? appState.streak + 1 : 1;
+                appState.lastStudied = new Date().toISOString();
+            }
+
+            checkAchievements(topicIndex);
+            saveProgress();
+        }
+
+        function checkAchievements(topicIndex) {
+            const completedCount = Object.values(appState.progress).filter(Boolean).length;
+            const allQuestions = appState.topics.flatMap(t => t.questions);
+            
+            // Single Completion Achievements
+            if (completedCount >= 1) unlockAchievement('FIRST_STEP');
+            if (completedCount >= 10) unlockAchievement('TEN_DONE');
+            if (completedCount >= 50) unlockAchievement('HALF_CENTURY');
+            if (completedCount === allQuestions.length) unlockAchievement('CENTURION');
+
+            // Topic Completion
+            if (topicIndex !== undefined) {
+                const topic = appState.topics[topicIndex];
+                if (topic.questions.every(q => appState.progress[q.name])) {
+                    unlockAchievement('TOPIC_MASTER');
+                }
+            }
+
+            // Other achievements
+            const allEasy = allQuestions.filter(q => q.difficulty === 'Easy');
+            if (allEasy.length > 0 && allEasy.every(q => appState.progress[q.name])) {
+                unlockAchievement('EASY_PEASY');
+            }
+            if (appState.streak >= 3) unlockAchievement('STREAK_3');
+        }
+        
+        function unlockAchievement(id) {
+            if (appState.achievements[id]) return; // Already unlocked
+            appState.achievements[id] = true;
+            const achievement = ALL_ACHIEVEMENTS[id];
+            showToast(`${achievement.icon} Achievement Unlocked: ${achievement.name}`, 'achievement');
+            saveProgress();
+        }
+        
+        function showToast(message, type = 'success') {
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.textContent = message;
+            document.getElementById('toast-container').appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        function showResetModal() { document.getElementById('reset-modal').classList.add('visible'); }
+        function hideResetModal() { document.getElementById('reset-modal').classList.remove('visible'); }
+        function confirmReset() {
+            appState.progress = {}; appState.streak = 0; appState.lastStudied = null; appState.achievements = {};
+            saveProgress();
+            hideResetModal();
+            renderDashboard();
+            switchScreen('topics-screen');
+            showToast("Progress has been reset.");
+        }
+        
+        function showAchievementsModal() {
+            const listEl = document.getElementById('achievements-list');
+            listEl.innerHTML = '';
+            for (const id in ALL_ACHIEVEMENTS) {
+                const ach = ALL_ACHIEVEMENTS[id];
+                const unlocked = appState.achievements[id];
+                const badge = document.createElement('div');
+                badge.className = `card p-4 rounded-lg flex items-center gap-4 achievement-badge ${unlocked ? 'unlocked' : ''}`;
+                badge.innerHTML = `<div class="text-4xl">${ach.icon}</div><div><h4 class="font-bold text-[--text-primary]">${ach.name}</h4><p class="text-sm">${ach.desc}</p></div>`;
+                listEl.appendChild(badge);
+            }
+            document.getElementById('achievements-modal').classList.add('visible');
+        }
+
+        // --- Event Listeners ---
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('initial-content').style.display = 'none';
+            renderDashboard();
+            switchScreen('topics-screen');
+        });
+        document.getElementById('back-btn').addEventListener('click', () => {
+            renderDashboard();
+            switchScreen('topics-screen');
+        });
+        document.getElementById('reset-btn').addEventListener('click', showResetModal);
+        document.getElementById('cancel-reset-btn').addEventListener('click', hideResetModal);
+        document.getElementById('confirm-reset-btn').addEventListener('click', confirmReset);
+        document.getElementById('achievements-btn').addEventListener('click', showAchievementsModal);
+        document.getElementById('close-achievements-btn').addEventListener('click', () => document.getElementById('achievements-modal').classList.remove('visible'));
+        document.getElementById('random-question-btn').addEventListener('click', () => {
+             const uncompleted = appState.topics.flatMap((topic, tIndex) => topic.questions.map((q, qIndex) => ({...q, tIndex, qIndex}))).filter(q => !appState.progress[q.name]);
+             if (uncompleted.length > 0) {
+                 const randomQ = uncompleted[Math.floor(Math.random() * uncompleted.length)];
+                 renderQuestionsScreen(randomQ.tIndex);
+             } else {
+                 showToast("🎉 You've completed all questions!");
+             }
+        });
+        
+        const themeToggle = document.getElementById('theme-toggle');
+        themeToggle.addEventListener('change', () => {
+            document.documentElement.classList.toggle('dark', !themeToggle.checked);
+            localStorage.setItem('theme', themeToggle.checked ? 'light' : 'dark');
+        });
+
+        // --- App Initialization ---
+        function init() {
+            const savedTheme = localStorage.getItem('theme') || 'dark';
+            if (savedTheme === 'light') {
+                document.documentElement.classList.remove('dark');
+                themeToggle.checked = true;
+            } else {
+                document.documentElement.classList.add('dark');
+                themeToggle.checked = false;
+            }
+
+            parseMarkdown();
+            loadProgress();
+            updateStreak();
+            saveProgress(); // to potentially reset streak if broken
+            
+            const quoteElement = document.getElementById('motivational-quote');
+            quoteElement.textContent = `"${motivationalQuotes[Math.floor(Math.random() * motivationalQuotes.length)]}"`;
+        }
+
+        init();
+    </script>
+</body>
+</html>
+
